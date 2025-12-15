@@ -1,17 +1,43 @@
-# docker-compose.yml
+version: "3.9"
+
 services:
   db:
     image: postgres:15
     container_name: postgresql
     restart: always
     env_file:
-      - .env
+      - .env  
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - ./volumes/postgres_data:/var/lib/postgresql/data
     networks:
       - n8n_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin
+    restart: always
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "8080:80"
+    networks:
+      - n8n_network
+    volumes:
+      - ./volumes/pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      db:
+        condition: service_healthy
+
 
   n8n:
     image: n8nio/n8n:latest
@@ -26,8 +52,13 @@ services:
     networks:
       - n8n_network
     depends_on:
-      - db
-      
+      db:
+        condition: service_healthy
+    environment:
+      EXECUTIONS_PROCESS: main
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_GIT_NODE_DISABLE_BARE_REPOS: "true"
+
   ollama:
     image: ollama/ollama:latest
     container_name: ollama
@@ -35,8 +66,8 @@ services:
     ports:
       - "11434:11434"
     environment:
-      - OLLAMA_GPU_LAYERS=20
-      - OLLAMA_NUM_PARALLEL=4
+      OLLAMA_GPU_LAYERS: "20"
+      OLLAMA_NUM_PARALLEL: "4"
     volumes:
       - ./volumes/ollama_data:/root/.ollama
     networks:
@@ -44,3 +75,9 @@ services:
 
 networks:
   n8n_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  n8n_data:
+  ollama_data:
